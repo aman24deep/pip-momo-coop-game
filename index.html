@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Pip &amp; Momo — Co-op Adventure</title>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(180deg,#2b1055,#7597de);color:#fff;min-height:100vh}
+.wrap{max-width:520px;margin:0 auto;padding:16px}
+h1{text-align:center;margin:8px 0 2px;font-size:28px}
+.sub{text-align:center;opacity:.85;margin:0 0 16px;font-size:14px}
+.card{background:rgba(255,255,255,.12);border-radius:16px;padding:16px;margin-bottom:12px}
+input{width:100%;padding:12px;border-radius:10px;border:none;font-size:16px;margin:6px 0;text-transform:uppercase}
+input.name{text-transform:none}
+button{width:100%;padding:14px;border:none;border-radius:12px;font-size:16px;font-weight:700;background:#ff5e8a;color:#fff;margin:6px 0;cursor:pointer}
+button.alt{background:#3ec6e0}
+button:active{transform:scale(.98)}
+#game{display:none}
+canvas{width:100%;border-radius:14px;background:#87ceeb;display:block;touch-action:none}
+.hud{display:flex;justify-content:space-between;font-size:14px;margin:8px 2px}
+.controls{display:flex;justify-content:space-between;margin-top:10px}
+.controls .grp{display:flex;gap:10px}
+.ctl{width:64px;height:64px;border-radius:50%;font-size:24px;background:rgba(255,255,255,.25);padding:0;user-select:none}
+.ctl.on{background:#ff5e8a}
+#status{text-align:center;font-size:14px;min-height:20px;margin:6px 0}
+.code{font-size:34px;letter-spacing:8px;text-align:center;font-weight:800}
+small{opacity:.8}
+</style></head><body><div class="wrap">
+<h1>🧸 Pip &amp; Momo</h1>
+<p class="sub">Do gudde, ek adventure — saath khelo, saath jeeto!</p>
+
+<div id="lobby">
+  <div class="card">
+    <label>Tumhara naam</label>
+    <input class="name" id="name" placeholder="Naam likho" maxlength="14">
+    <button id="createBtn">🎮 Room Banao (Pip)</button>
+    <small>Room banakar 4-letter code partner ko bhejo.</small>
+  </div>
+  <div class="card">
+    <label>Partner ka code hai?</label>
+    <input id="joinCode" placeholder="CODE" maxlength="4">
+    <button class="alt" id="joinBtn">💌 Join Karo (Momo)</button>
+  </div>
+  <div id="status"></div>
+</div>
+
+<div id="waiting" style="display:none">
+  <div class="card"><p style="text-align:center;margin:0">Partner ko ye code bhejo:</p>
+  <div class="code" id="roomCode"></div>
+  <p style="text-align:center"><small>Partner ke join karte hi game shuru ho jayega…</small></p></div>
+</div>
+
+<div id="game">
+  <div class="hud"><span id="hudMe"></span><span id="hudHearts">❤️ 0/3</span><span id="hudPartner"></span></div>
+  <canvas id="cv" width="480" height="300"></canvas>
+  <div id="status2" style="text-align:center;font-size:14px;min-height:20px;margin:6px 0"></div>
+  <div class="controls">
+    <div class="grp"><button class="ctl" id="btnL">◀</button><button class="ctl" id="btnR">▶</button></div>
+    <div class="grp"><button class="ctl" id="btnJ">⬆</button></div>
+  </div>
+  <p style="text-align:center"><small>Keyboard: ← → chalo, ↑ / Space koodo. Dono plate par khade ho toh darwaza khulega. Dono dil wale arch tak pahuncho!</small></p>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const W=480,H=300,GRAV=0.55;
+let client=null,room=null,role=null,myName='',partnerName='Partner';
+let me={x:40,y:240,vx:0,vy:0,ground:false,face:1};
+let partner={x:90,y:240,face:1,seen:0};
+let hearts=[{x:150,y:150,taken:false},{x:265,y:95,taken:false},{x:400,y:150,taken:false}];
+let doorOpen=false,won=false,keys={};
+const platforms=[{x:0,y:272,w:480,h:28},{x:110,y:205,w:110,h:12},{x:235,y:150,w:90,h:12},{x:350,y:205,w:110,h:12}];
+const plates=[{x:130,y:264,w:44},{x:330,y:264,w:44}];
+const door={x:452,y:196,w:16,h:76};
+const arch={x:462,y:232};
+function setStatus(t){$('status').textContent=t;$('status2').textContent=t;}
+function topic(){return 'pipmomo/'+room;}
+function pub(obj){if(client&&client.connected)client.publish(topic(),JSON.stringify(obj));}
+function connect(cb){
+  setStatus('Connect ho raha hai…');
+  client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{connectTimeout:8000});
+  client.on('connect',()=>{client.subscribe(topic(),()=>cb&&cb());});
+  client.on('message',(t,m)=>{try{onMsg(JSON.parse(m.toString()));}catch(e){}});
+  client.on('error',()=>setStatus('Connection fail — net check karke phir try karo.'));
+}
+function onMsg(m){
+  if(m.from===role)return;
+  if(m.type==='join'&&role==='pip'){partnerName=m.name;pub({type:'welcome',from:role,name:myName});startGame();}
+  else if(m.type==='welcome'&&role==='momo'){partnerName=m.name;startGame();}
+  else if(m.type==='pos'){partner.x=m.x;partner.y=m.y;partner.face=m.face;partner.seen=Date.now();}
+  else if(m.type==='heart'){hearts[m.i].taken=true;updHearts();}
+  else if(m.type==='win'&&!won){won=true;setStatus('🎉 Tum dono jeet gaye! Dil mil gaye ❤️');}
+}
+function startGame(){
+  $('lobby').style.display='none';$('waiting').style.display='none';$('game').style.display='block';
+  $('hudMe').textContent=(role==='pip'?'🧸 ':'🎀 ')+myName;
+  $('hudPartner').textContent=partnerName+(role==='pip'?' 🎀':' 🧸');
+  setStatus('Partner jud gaya! Saath me aage badho 💕');
+  requestAnimationFrame(loop);
+  setInterval(()=>pub({type:'pos',from:role,x:Math.round(me.x),y:Math.round(me.y),face:me.face}),100);
+}
+function updHearts(){$('hudHearts').textContent='❤️ '+hearts.filter(h=>h.taken).length+'/3';}
+$('createBtn').onclick=()=>{
+  myName=$('name').value.trim()||'Pip';role='pip';
+  room=Math.random().toString(36).slice(2,6).toUpperCase();
+  connect(()=>{$('lobby').style.display='none';$('waiting').style.display='block';$('roomCode').textContent=room;});
+};
+$('joinBtn').onclick=()=>{
+  myName=$('name').value.trim()||'Momo';role='momo';
+  room=$('joinCode').value.trim().toUpperCase();
+  if(room.length!==4){setStatus('4-letter code daalo.');return;}
+  me.x=90;partner.x=40;
+  connect(()=>{pub({type:'join',from:role,name:myName});setStatus('Room me ghus rahe ho…');});
+};
+function bindBtn(id,key){const b=$(id);
+  const on=e=>{e.preventDefault();keys[key]=true;b.classList.add('on');};
+  const off=e=>{e.preventDefault();keys[key]=false;b.classList.remove('on');};
+  b.addEventListener('touchstart',on,{passive:false});b.addEventListener('touchend',off);
+  b.addEventListener('mousedown',on);b.addEventListener('mouseup',off);b.addEventListener('mouseleave',off);}
+bindBtn('btnL','l');bindBtn('btnR','r');bindBtn('btnJ','j');
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')keys.l=true;if(e.key==='ArrowRight')keys.r=true;if(e.key==='ArrowUp'||e.key===' ')keys.j=true;});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=false;if(e.key==='ArrowRight')keys.r=false;if(e.key==='ArrowUp'||e.key===' ')keys.j=false;});
+function onPlate(p,pl){return p.x+16>pl.x&&p.x<pl.x+pl.w&&Math.abs((p.y+30)-272)<6;}
+function physics(){
+  const sp=2.6;
+  me.vx=(keys.r?sp:0)-(keys.l?sp:0);
+  if(me.vx)me.face=me.vx>0?1:-1;
+  if(keys.j&&me.ground){me.vy=-10.5;me.ground=false;}
+  me.vy+=GRAV;me.x+=me.vx;me.y+=me.vy;me.ground=false;
+  for(const p of platforms){
+    if(me.x+22>p.x&&me.x+2<p.x+p.w&&me.y+30>=p.y&&me.y+30<=p.y+p.h+14&&me.vy>=0){me.y=p.y-30;me.vy=0;me.ground=true;}
+  }
+  if(!doorOpen&&me.x+24>door.x&&me.y+30>door.y)me.x=door.x-24;
+  me.x=Math.max(0,Math.min(W-24,me.x));
+  if(me.y>H){me.x=role==='pip'?40:90;me.y=200;me.vy=0;}
+  const p1=plates.some(pl=>onPlate(me,pl)),p2=plates.some(pl=>onPlate(partner,pl));
+  const bothPlates=plates.every(pl=>onPlate(me,pl)||onPlate(partner,pl));
+  if(bothPlates&&!doorOpen){doorOpen=true;setStatus('🚪 Darwaza khul gaya! Dono arch tak jao!');}
+  hearts.forEach((h,i)=>{if(!h.taken&&Math.abs(me.x+12-h.x)<24&&Math.abs(me.y+15-h.y)<30){h.taken=true;updHearts();pub({type:'heart',from:role,i});}});
+  if(doorOpen&&!won&&me.x>arch.x-24&&partner.x>arch.x-40){won=true;pub({type:'win',from:role});setStatus('🎉 Tum dono jeet gaye! Dil mil gaye ❤️');}
+}
+function drawChar(ctx,p,color,bow,name){
+  ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(p.x,p.y,24,30,9);ctx.fill();
+  ctx.fillStyle='#ffe0bd';ctx.beginPath();ctx.arc(p.x+12,p.y+9,8,0,7);ctx.fill();
+  ctx.fillStyle='#222';ctx.beginPath();ctx.arc(p.x+12+p.face*3,p.y+9,1.6,0,7);ctx.fill();
+  if(bow){ctx.fillStyle='#ff5e8a';ctx.beginPath();ctx.arc(p.x+6,p.y,4,0,7);ctx.arc(p.x+18,p.y,4,0,7);ctx.fill();}
+  ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.fillText(name,p.x+12,p.y-6);
+}
+function draw(){
+  const ctx=$('cv').getContext('2d');
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#aee3ff');g.addColorStop(1,'#ffe3ee');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#fff';[[60,40],[200,28],[380,46]].forEach(c=>{ctx.beginPath();ctx.arc(c[0],c[1],16,0,7);ctx.arc(c[0]+18,c[1]+3,12,0,7);ctx.fill();});
+  ctx.fillStyle='#8b5e3c';platforms.forEach(p=>{ctx.beginPath();ctx.roundRect(p.x,p.y,p.w,p.h,5);ctx.fill();});
+  ctx.fillStyle='#6abe30';ctx.fillRect(0,272,W,6);
+  plates.forEach(pl=>{const active=onPlate(me,pl)||onPlate(partner,pl);ctx.fillStyle=active?'#ffd93d':'#c0c0c0';ctx.beginPath();ctx.roundRect(pl.x,pl.y,pl.w,8,4);ctx.fill();});
+  if(!doorOpen){ctx.fillStyle='#7a4a21';ctx.fillRect(door.x,door.y,door.w,door.h);ctx.fillStyle='#ffd93d';ctx.beginPath();ctx.arc(door.x+4,door.y+38,3,0,7);ctx.fill();}
+  ctx.strokeStyle='#ff5e8a';ctx.lineWidth=5;ctx.beginPath();ctx.arc(arch.x,262,20,Math.PI,0);ctx.stroke();
+  ctx.font='18px serif';ctx.textAlign='center';ctx.fillText('💗',arch.x,238);
+  hearts.forEach(h=>{if(!h.taken)ctx.fillText('❤️',h.x,h.y);});
+  drawChar(ctx,partner,role==='pip'?'#ff8fab':'#4dabf7',role==='pip',partnerName);
+  drawChar(ctx,me,role==='pip'?'#4dabf7':'#ff8fab',role==='momo',myName);
+  if(won){ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 26px system-ui';ctx.fillText('🎉 Saath Jeete! ❤️',W/2,H/2);}
+}
+function loop(){physics();draw();requestAnimationFrame(loop);}
+</script></body></html>
