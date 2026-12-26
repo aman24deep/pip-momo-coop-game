@@ -43,6 +43,7 @@ small{opacity:.8}
     <label>Partner ka code hai?</label>
     <input id="joinCode" placeholder="CODE" maxlength="4">
     <button class="alt" id="joinBtn">💌 Join Karo (Momo)</button>
+    <button id="circuitBtn" style="background:#7e57c2">🤖 Circuit ke saath khelo (bina code)</button>
   </div>
   <div id="status"></div>
 </div>
@@ -118,7 +119,7 @@ let level=0,doorOpen=false,won=false,transitioning=false,totalHearts=0,leverOn=f
 let hearts=[],crates=[],camX=0,tick=0;
 let me={x:40,y:230,vx:0,vy:0,ground:false,face:1};
 let partner={x:95,y:230,face:1,seen:0};
-let keys={};
+let keys={};let aiMode=false;let bot={vy:0,ground:false};
 function L(){return LEVELS[level];}
 function setStatus(t){$('status').textContent=t;$('status2').textContent=t;}
 function topic(){return 'pipmomo/'+room;}
@@ -183,6 +184,11 @@ $('joinBtn').onclick=()=>{
   room=$('joinCode').value.trim().toUpperCase();
   if(room.length!==4){setStatus('4-letter code daalo.');return;}
   connect(()=>{pub({type:'join',from:role,name:myName});setStatus('Room me ghus rahe ho…');});
+};
+$('circuitBtn').onclick=()=>{
+  aiMode=true;role='momo';myName='Aman';partnerName='Circuit';
+  $('lobby').style.display='none';startGame();
+  setStatus('🤖 Circuit tumhare saath hai bhai! Tum Momo ho, Circuit Pip hai.');
 };
 $('fsBtn').onclick=async()=>{
   const el=document.documentElement;
@@ -283,7 +289,30 @@ function physics(){
   if(doorOpen&&me.x>L().arch.x-30&&partner.x>L().arch.x-44&&Date.now()-partner.seen<3000){
     transitioning=true;
     setStatus(level+1<LEVELS.length?'✨ Level complete! Agla level…':'✨ Aakhri level complete!');
-    setTimeout(()=>{if(role==='pip')gotoLevel(level+1,true);else transitioning=false;},900);
+    setTimeout(()=>{if(role==='pip'||aiMode)gotoLevel(level+1,!aiMode);else transitioning=false;},900);
+  }
+  /* Circuit AI partner (Pip) */
+  if(aiMode){
+    partner.seen=Date.now();
+    const p1=L().plates[0].x+10;
+    const target=doorOpen?L().arch.x-10:p1;
+    const dx=target-partner.x;
+    if(Math.abs(dx)>6){
+      partner.x+=dx>0?2.6:-2.6;partner.face=dx>0?1:-1;
+      /* jump if no ground ahead or spike ahead */
+      const aheadX=partner.x+(dx>0?34:-10);
+      const groundAhead=L().platforms.some(p=>aheadX>p.x&&aheadX<p.x+p.w&&p.y===272);
+      const spikeAhead=L().spikes.some(sp=>aheadX>sp.x-6&&aheadX<sp.x+sp.w+6);
+      if(bot.ground&&(!groundAhead||spikeAhead))bot.vy=-10.8;
+    }
+    bot.vy=Math.min(bot.vy+GRAV,14);partner.y+=bot.vy;bot.ground=false;
+    for(const p of solids()){
+      if(partner.x+PW-2>p.x&&partner.x+2<p.x+p.w&&partner.y+PH>=p.y&&partner.y+PH<=p.y+p.h+16&&bot.vy>=0){
+        partner.y=p.y-PH;bot.vy=0;bot.ground=true;}
+    }
+    if(partner.y>VH+40){partner.x=L().spawn.pip;partner.y=200;bot.vy=0;}
+    const bSpike=L().spikes.some(sp=>partner.x+PW-6>sp.x&&partner.x+6<sp.x+sp.w&&partner.y+PH>sp.y+4);
+    if(bSpike){partner.x=L().spawn.pip;partner.y=200;bot.vy=0;}
   }
   /* camera follows me, clamped to level */
   const target=Math.max(0,Math.min(L().width-VIEW_W,me.x-VIEW_W/2));
