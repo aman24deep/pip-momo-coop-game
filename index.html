@@ -31,7 +31,7 @@ small{opacity:.8}
 </style></head><body>
 <div class="wrap" id="menuWrap">
 <h1>🧸 Pip &amp; Momo</h1>
-<p class="sub">Do gudde, ek adventure — 5 levels, saath khelo, saath jeeto!</p>
+<p class="sub">15 lambe levels · scrolling duniya · crates, levers, moving platforms — saath khelo, saath jeeto!</p>
 <div id="lobby">
   <div class="card">
     <label>Tumhara naam</label>
@@ -65,34 +65,58 @@ small{opacity:.8}
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const W=480,H=300,GRAV=0.55,PW=24,PH=30;
-const LEVELS=[
- {name:'Level 1 · Bookshelf',sky:['#aee3ff','#ffe3ee'],ground:'#6abe30',
-  platforms:[{x:0,y:272,w:480,h:28},{x:110,y:205,w:110,h:12},{x:235,y:150,w:90,h:12},{x:350,y:205,w:110,h:12}],
-  plates:[{x:130,y:264,w:44},{x:330,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
-  hearts:[{x:165,y:180},{x:280,y:125},{x:405,y:180}],spawn:{pip:40,momo:90}},
- {name:'Level 2 · Teacup Ferry',sky:['#ffd9a0','#fff3d6'],ground:'#c98a4b',
-  platforms:[{x:0,y:272,w:150,h:28},{x:330,y:272,w:150,h:28},{x:165,y:225,w:70,h:12},{x:245,y:180,w:70,h:12},{x:165,y:135,w:70,h:12}],
-  plates:[{x:30,y:264,w:44},{x:400,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
-  hearts:[{x:200,y:200},{x:280,y:155},{x:200,y:110}],spawn:{pip:20,momo:70}},
- {name:'Level 3 · Garden Lights',sky:['#b8f1cc','#eaffea'],ground:'#3f9e4d',
-  platforms:[{x:0,y:272,w:480,h:28},{x:60,y:210,w:80,h:12},{x:180,y:160,w:80,h:12},{x:300,y:210,w:80,h:12},{x:390,y:150,w:70,h:12}],
-  plates:[{x:80,y:264,w:44},{x:220,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
-  hearts:[{x:100,y:185},{x:220,y:135},{x:425,y:125}],spawn:{pip:20,momo:330}},
- {name:'Level 4 · Clock Tower',sky:['#c9c3ff','#f0eaff'],ground:'#7a6fd0',
-  platforms:[{x:0,y:272,w:480,h:28},{x:40,y:215,w:70,h:12},{x:140,y:165,w:70,h:12},{x:240,y:215,w:70,h:12},{x:340,y:165,w:70,h:12},{x:415,y:215,w:60,h:12}],
-  plates:[{x:55,y:264,w:44},{x:355,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
-  hearts:[{x:175,y:140},{x:275,y:190},{x:375,y:140}],spawn:{pip:150,momo:250}},
- {name:'Level 5 · Dil Ka Darwaza',sky:['#ffb3c8','#ffe9f0'],ground:'#e05a8a',
-  platforms:[{x:0,y:272,w:480,h:28},{x:90,y:205,w:90,h:12},{x:205,y:150,w:90,h:12},{x:320,y:205,w:90,h:12}],
-  plates:[{x:110,y:264,w:44},{x:340,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
-  hearts:[{x:135,y:180},{x:250,y:125},{x:365,y:180}],spawn:{pip:30,momo:80}}
-];
+const VH=300,GRAV=0.55,PW=24,PH=30,VIEW_W=480;
+/* ---------- Level generator: 15 long scrolling levels, rising difficulty ---------- */
+const THEMES=[
+ ['Bookshelf','#aee3ff','#ffe3ee','#6abe30'],['Teacup Ferry','#ffd9a0','#fff3d6','#c98a4b'],
+ ['Garden Lights','#b8f1cc','#eaffea','#3f9e4d'],['Clock Tower','#c9c3ff','#f0eaff','#7a6fd0'],
+ ['Toy Room','#ffe0b3','#fff6e5','#e08a3c'],['Vacuum Vent','#cfd8dc','#eceff1','#78909c'],
+ ['Snow Globe','#d6f0ff','#ffffff','#90caf9'],['Beehive','#fff3b0','#fffde7','#f9a825'],
+ ['Pillow Fort','#f8bbd0','#fce4ec','#ec407a'],['Magnet Maze','#d1c4e9','#ede7f6','#7e57c2'],
+ ['Rainy Rooftop','#b0bec5','#eceff1','#546e7a'],['Candy Kitchen','#ffcdd2','#fff0f3','#e57373'],
+ ['Space Shelf','#1a237e','#3949ab','#5c6bc0'],['Haunted Attic','#37474f','#607d8b','#455a64'],
+ ['Dil Ka Darwaza','#ffb3c8','#ffe9f0','#e05a8a']];
+function makeLevel(i){
+  const t=THEMES[i],W=1150+i*60,diff=i; /* later levels longer + harder */
+  const platforms=[],spikes=[],hearts=[];
+  /* ground with gaps (more/wider later) */
+  let x=0;const gaps=[];
+  const gapCount=1+Math.floor(i/3);
+  for(let g=0;g<gapCount;g++)gaps.push(300+g*260+((i*37)%60));
+  let segStart=0;
+  const sorted=[...gaps].sort((a,b)=>a-b);
+  for(const gx of sorted){platforms.push({x:segStart,y:272,w:gx-segStart,h:28});segStart=gx+95+diff*3;}
+  platforms.push({x:segStart,y:272,w:W-segStart,h:28});
+  /* stepping platforms over gaps + floating ledges */
+  for(const gx of sorted)platforms.push({x:gx+18,y:215,w:64,h:12});
+  for(let k=0;k<4+Math.floor(i/2);k++){
+    platforms.push({x:150+k*230+((i*53+k*31)%70),y:150+((k+i)%3)*38,w:78,h:12});
+  }
+  /* moving platform (from level 3) */
+  const movers=[];
+  if(i>=2)movers.push({x:520,y:190,w:74,h:12,axis:'x',range:110,speed:0.9+diff*0.06,phase:i});
+  if(i>=7)movers.push({x:880,y:210,w:74,h:12,axis:'y',range:55,speed:1.1,phase:i*2});
+  /* spikes on ground (from level 2) */
+  if(i>=1)for(let s=0;s<1+Math.floor(i/4);s++)spikes.push({x:430+s*330+((i*41)%50),y:258,w:54,h:14});
+  /* hearts: 3 per level, some high */
+  hearts.push({x:260,y:120},{x:Math.floor(W*0.55),y:105},{x:W-190,y:130});
+  return {
+    name:'Level '+(i+1)+' · '+t[0],sky:[t[1],t[2]],ground:t[3],width:W,
+    platforms,movers,spikes,hearts,
+    plates:[{x:150,y:264,w:44},{x:W-300,y:264,w:44}],
+    crates:i>=1?[{x:330,y:240}]:[],
+    lever:i>=4?{x:Math.floor(W*0.45),y:238,gateX:Math.floor(W*0.45)+130}:null,
+    door:{x:W-48,y:196,w:16,h:76},arch:{x:W-18},
+    spawn:{pip:40,momo:95}
+  };
+}
+const LEVELS=THEMES.map((_,i)=>makeLevel(i));
+/* ---------- State ---------- */
 let client=null,room=null,role=null,myName='',partnerName='Partner';
-let level=0,doorOpen=false,won=false,transitioning=false,totalHearts=0;
-let hearts=[];
+let level=0,doorOpen=false,won=false,transitioning=false,totalHearts=0,leverOn=false;
+let hearts=[],crates=[],camX=0,tick=0;
 let me={x:40,y:230,vx:0,vy:0,ground:false,face:1};
-let partner={x:90,y:230,face:1,seen:0};
+let partner={x:95,y:230,face:1,seen:0};
 let keys={};
 function L(){return LEVELS[level];}
 function setStatus(t){$('status').textContent=t;$('status2').textContent=t;}
@@ -109,20 +133,28 @@ function onMsg(m){
   if(m.from===role)return;
   if(m.type==='join'&&role==='pip'){partnerName=m.name;pub({type:'welcome',from:role,name:myName,level});startGame();}
   else if(m.type==='welcome'&&role==='momo'){partnerName=m.name;level=m.level||0;startGame();}
-  else if(m.type==='pos'&&m.level===level){partner.x=m.x;partner.y=m.y;partner.face=m.face;partner.seen=Date.now();}
+  else if(m.type==='pos'&&m.level===level){
+    partner.x=m.x;partner.y=m.y;partner.face=m.face;partner.seen=Date.now();
+    if(m.crates)m.crates.forEach((c,i)=>{if(crates[i]&&!crates[i].mine){crates[i].x=c.x;crates[i].y=c.y;}});
+  }
   else if(m.type==='heart'&&m.level===level&&hearts[m.i]&&!hearts[m.i].taken){hearts[m.i].taken=true;totalHearts++;updHud();}
+  else if(m.type==='lever'&&m.level===level&&!leverOn){leverOn=true;setStatus('🔧 Lever ON! Gate khul gaya!');}
   else if(m.type==='level'){gotoLevel(m.level,false);}
-  else if(m.type==='win'&&!won){won=true;setStatus('🎉 Tum dono saare levels jeet gaye! ❤️');}
+  else if(m.type==='win'&&!won){won=true;setStatus('🎉 Tum dono saare 15 levels jeet gaye! ❤️');}
 }
 function loadLevel(){
-  doorOpen=false;transitioning=false;
+  doorOpen=false;transitioning=false;leverOn=false;
   hearts=L().hearts.map(h=>({x:h.x,y:h.y,taken:false}));
+  crates=L().crates.map(c=>({x:c.x,y:c.y,vy:0,mine:false}));
   me.x=L().spawn[role];me.y=230;me.vx=0;me.vy=0;
   partner.x=L().spawn[role==='pip'?'momo':'pip'];partner.y=230;partner.seen=Date.now();
-  updHud();setStatus(L().name+' — dono plates dabao, darwaza khulega!');
+  camX=0;updHud();
+  let hint='dono plates dabao (crate bhi chalega!), darwaza khulega!';
+  if(L().lever)hint='lever kheench kar gate kholo, phir dono plates dabao!';
+  setStatus(L().name+' — '+hint);
 }
 function gotoLevel(n,announce){
-  if(n>=LEVELS.length){if(!won){won=true;pub({type:'win',from:role});setStatus('🎉 Tum dono saare levels jeet gaye! ❤️');}return;}
+  if(n>=LEVELS.length){if(!won){won=true;pub({type:'win',from:role});setStatus('🎉 Tum dono saare 15 levels jeet gaye! ❤️');}return;}
   level=n;loadLevel();
   if(announce)pub({type:'level',from:role,level:n});
 }
@@ -136,7 +168,8 @@ function startGame(){
   $('hudPartner').textContent=partnerName+(role==='pip'?' 🎀':' 🧸');
   resize();loadLevel();
   requestAnimationFrame(loop);
-  setInterval(()=>pub({type:'pos',from:role,level,x:Math.round(me.x),y:Math.round(me.y),face:me.face}),80);
+  setInterval(()=>pub({type:'pos',from:role,level,x:Math.round(me.x),y:Math.round(me.y),face:me.face,
+    crates:crates.map(c=>({x:Math.round(c.x),y:Math.round(c.y)}))}),80);
 }
 $('createBtn').onclick=()=>{
   myName=$('name').value.trim()||'Pip';role='pip';
@@ -166,27 +199,63 @@ let scale=1,offX=0,offY=0;
 function resize(){
   const cv=$('cv'),dpr=Math.min(devicePixelRatio||1,2);
   cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;
-  scale=Math.min(cv.width/W,cv.height/H);
-  offX=(cv.width-W*scale)/2;offY=(cv.height-H*scale)/2;
+  scale=Math.min(cv.width/VIEW_W,cv.height/VH);
+  offX=(cv.width-VIEW_W*scale)/2;offY=(cv.height-VH*scale)/2;
 }
 addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,200));
+function moverPos(mv){
+  const s=Math.sin(tick*0.016*mv.speed+mv.phase)*mv.range;
+  return mv.axis==='x'?{x:mv.x+s,y:mv.y,w:mv.w,h:mv.h}:{x:mv.x,y:mv.y+s,w:mv.w,h:mv.h};
+}
+function solids(){
+  const list=[...L().platforms,...L().movers.map(moverPos)];
+  crates.forEach(c=>list.push({x:c.x,y:c.y,w:30,h:30,crate:c}));
+  return list;
+}
 function onPlate(p,pl){return p.x+PW-4>pl.x&&p.x+4<pl.x+pl.w&&Math.abs((p.y+PH)-272)<8;}
+function crateOnPlate(pl){return crates.some(c=>c.x+26>pl.x&&c.x+4<pl.x+pl.w&&Math.abs((c.y+30)-272)<8);}
 function physics(){
+  tick++;
   if(won||transitioning)return;
-  const sp=2.6;
+  const sp=2.7;
   me.vx=(keys.r?sp:0)-(keys.l?sp:0);
   if(me.vx)me.face=me.vx>0?1:-1;
-  if(keys.j&&me.ground){me.vy=-10.5;me.ground=false;}
+  if(keys.j&&me.ground){me.vy=-10.8;me.ground=false;}
   me.vy=Math.min(me.vy+GRAV,14);
+  /* push crates horizontally */
+  crates.forEach(c=>{
+    c.mine=false;
+    if(me.y+PH>c.y+6&&me.y<c.y+30&&me.vx!==0){
+      if(me.vx>0&&me.x+PW>c.x&&me.x+PW<c.x+16){c.x+=me.vx;c.mine=true;}
+      if(me.vx<0&&me.x<c.x+30&&me.x>c.x+14){c.x+=me.vx;c.mine=true;}
+    }
+    c.x=Math.max(0,Math.min(L().width-30,c.x));
+    /* crate gravity + landing */
+    c.vy=Math.min((c.vy||0)+GRAV,14);c.y+=c.vy;
+    for(const p of L().platforms){
+      if(c.x+28>p.x&&c.x+2<p.x+p.w&&c.y+30>=p.y&&c.y+30<=p.y+p.h+16&&c.vy>=0){c.y=p.y-30;c.vy=0;}
+    }
+    if(c.y>VH+60){c.x=L().crates[crates.indexOf(c)].x;c.y=200;c.vy=0;}
+  });
   me.x+=me.vx;me.y+=me.vy;me.ground=false;
-  for(const p of L().platforms){
+  for(const p of solids()){
     if(me.x+PW-2>p.x&&me.x+2<p.x+p.w&&me.y+PH>=p.y&&me.y+PH<=p.y+p.h+16&&me.vy>=0){me.y=p.y-PH;me.vy=0;me.ground=true;}
   }
+  /* lever gate + final door block */
   const door=L().door;
+  if(L().lever&&!leverOn){
+    const gx=L().lever.gateX;
+    if(me.x+PW>gx&&me.x<gx+14&&me.y+PH>180)me.x=gx-PW;
+    if(Math.abs(me.x+12-L().lever.x)<26&&me.y+PH>230){
+      leverOn=true;pub({type:'lever',from:role,level});setStatus('🔧 Lever ON! Gate khul gaya!');
+    }
+  }
   if(!doorOpen&&me.x+PW>door.x&&me.x<door.x+door.w&&me.y+PH>door.y)me.x=door.x-PW;
-  me.x=Math.max(0,Math.min(W-PW,me.x));
-  if(me.y>H+40){me.x=L().spawn[role];me.y=200;me.vy=0;}
-  if(!doorOpen&&L().plates.every(pl=>onPlate(me,pl)||onPlate(partner,pl))){
+  me.x=Math.max(0,Math.min(L().width-PW,me.x));
+  /* spikes / fall -> respawn at start */
+  const hitSpike=L().spikes.some(s=>me.x+PW-6>s.x&&me.x+6<s.x+s.w&&me.y+PH>s.y+4);
+  if(hitSpike||me.y>VH+40){me.x=L().spawn[role];me.y=200;me.vy=0;setStatus('💫 Ouch! Wapas shuruaat se — saath me try karo!');}
+  if(!doorOpen&&L().plates.every(pl=>onPlate(me,pl)||onPlate(partner,pl)||crateOnPlate(pl))){
     doorOpen=true;setStatus('🚪 Darwaza khul gaya! Dono dil wale arch tak jao!');
   }
   hearts.forEach((h,i)=>{
@@ -199,6 +268,9 @@ function physics(){
     setStatus(level+1<LEVELS.length?'✨ Level complete! Agla level…':'✨ Aakhri level complete!');
     setTimeout(()=>{if(role==='pip')gotoLevel(level+1,true);else transitioning=false;},900);
   }
+  /* camera follows me, clamped to level */
+  const target=Math.max(0,Math.min(L().width-VIEW_W,me.x-VIEW_W/2));
+  camX+=(target-camX)*0.12;
 }
 function drawChar(ctx,p,color,bow,name){
   ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(p.x,p.y,PW,PH,9);ctx.fill();
@@ -213,20 +285,50 @@ function draw(){
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle='#1a0b33';ctx.fillRect(0,0,cv.width,cv.height);
   ctx.setTransform(scale,0,0,scale,offX,offY);
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,L().sky[0]);g.addColorStop(1,L().sky[1]);
-  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='rgba(255,255,255,.9)';
-  [[60,40],[200,28],[380,46]].forEach(c=>{ctx.beginPath();ctx.arc(c[0],c[1],16,0,7);ctx.arc(c[0]+18,c[1]+3,12,0,7);ctx.fill();});
-  ctx.fillStyle='#8b5e3c';
-  L().platforms.forEach(p=>{ctx.beginPath();ctx.roundRect(p.x,p.y,p.w,p.h,5);ctx.fill();});
-  ctx.fillStyle=L().ground;
-  L().platforms.forEach(p=>{if(p.y===272)ctx.fillRect(p.x,p.y,p.w,6);});
+  const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,L().sky[0]);g.addColorStop(1,L().sky[1]);
+  ctx.fillStyle=g;ctx.fillRect(0,0,VIEW_W,VH);
+  ctx.save();ctx.translate(-camX,0);
+  /* parallax clouds */
+  ctx.fillStyle='rgba(255,255,255,.85)';
+  for(let i=0;i<8;i++){const cx=i*220+((i*67)%60),cy=30+(i%3)*22;
+    ctx.beginPath();ctx.arc(cx,cy,16,0,7);ctx.arc(cx+18,cy+3,12,0,7);ctx.fill();}
+  /* platforms */
+  L().platforms.forEach(p=>{
+    ctx.fillStyle='#8b5e3c';ctx.beginPath();ctx.roundRect(p.x,p.y,p.w,p.h,5);ctx.fill();
+    if(p.y===272){ctx.fillStyle=L().ground;ctx.fillRect(p.x,p.y,p.w,6);}
+  });
+  /* moving platforms */
+  L().movers.forEach(mv=>{const p=moverPos(mv);
+    ctx.fillStyle='#ff9800';ctx.beginPath();ctx.roundRect(p.x,p.y,p.w,p.h,6);ctx.fill();
+    ctx.font='11px serif';ctx.textAlign='center';ctx.fillText('🛗',p.x+p.w/2,p.y+11);});
+  /* spikes */
+  ctx.fillStyle='#90a4ae';
+  L().spikes.forEach(s=>{for(let sx=s.x;sx<s.x+s.w;sx+=9){
+    ctx.beginPath();ctx.moveTo(sx,s.y+s.h);ctx.lineTo(sx+4.5,s.y);ctx.lineTo(sx+9,s.y+s.h);ctx.fill();}});
+  /* plates */
   L().plates.forEach(pl=>{
-    const active=onPlate(me,pl)||onPlate(partner,pl);
+    const active=onPlate(me,pl)||onPlate(partner,pl)||crateOnPlate(pl);
     ctx.fillStyle=active?'#ffd93d':'#c0c0c0';
     ctx.beginPath();ctx.roundRect(pl.x,pl.y,pl.w,8,4);ctx.fill();
     ctx.font='12px serif';ctx.textAlign='center';ctx.fillText(active?'⭐':'⬜',pl.x+pl.w/2,pl.y-4);
   });
+  /* crates */
+  crates.forEach(c=>{
+    ctx.fillStyle='#b07a45';ctx.beginPath();ctx.roundRect(c.x,c.y,30,30,4);ctx.fill();
+    ctx.strokeStyle='#7a4a21';ctx.lineWidth=2;ctx.strokeRect(c.x+3,c.y+3,24,24);
+    ctx.beginPath();ctx.moveTo(c.x+3,c.y+3);ctx.lineTo(c.x+27,c.y+27);ctx.moveTo(c.x+27,c.y+3);ctx.lineTo(c.x+3,c.y+27);ctx.stroke();
+  });
+  /* lever + gate */
+  if(L().lever){
+    const lv=L().lever;
+    ctx.fillStyle='#546e7a';ctx.fillRect(lv.x-3,252,6,20);
+    ctx.strokeStyle=leverOn?'#66bb6a':'#e53935';ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(lv.x,252);ctx.lineTo(lv.x+(leverOn?14:-14),232);ctx.stroke();
+    ctx.fillStyle=leverOn?'#66bb6a':'#e53935';ctx.beginPath();ctx.arc(lv.x+(leverOn?14:-14),232,6,0,7);ctx.fill();
+    if(!leverOn){ctx.fillStyle='#455a64';ctx.fillRect(lv.gateX,180,14,92);
+      ctx.fillStyle='#ffd93d';ctx.font='13px serif';ctx.textAlign='center';ctx.fillText('🔒',lv.gateX+7,222);}
+  }
+  /* door + arch */
   const door=L().door;
   if(!doorOpen){ctx.fillStyle='#7a4a21';ctx.fillRect(door.x,door.y,door.w,door.h);
     ctx.fillStyle='#ffd93d';ctx.beginPath();ctx.arc(door.x+4,door.y+38,3,0,7);ctx.fill();}
@@ -235,10 +337,21 @@ function draw(){
   hearts.forEach(h=>{if(!h.taken)ctx.fillText('❤️',h.x,h.y);});
   drawChar(ctx,partner,role==='pip'?'#ff8fab':'#4dabf7',role==='pip',partnerName);
   drawChar(ctx,me,role==='pip'?'#4dabf7':'#ff8fab',role==='momo',myName);
-  if(won){ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillRect(0,0,W,H);
+  ctx.restore();
+  /* partner off-screen arrow */
+  if(partner.x<camX-10||partner.x>camX+VIEW_W-14){
+    const right=partner.x>camX+VIEW_W/2;
+    ctx.fillStyle='rgba(255,94,138,.95)';ctx.font='bold 15px system-ui';ctx.textAlign=right?'right':'left';
+    ctx.fillText((right?'':'◀ ')+partnerName+(right?' ▶':''),right?VIEW_W-10:10,66);
+  }
+  /* progress bar */
+  ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.roundRect(90,10,300,7,4);ctx.fill();
+  ctx.fillStyle='#ff5e8a';ctx.beginPath();ctx.roundRect(90,10,300*Math.min(1,me.x/L().width),7,4);ctx.fill();
+  ctx.fillStyle='#4dabf7';ctx.beginPath();ctx.arc(90+300*Math.min(1,partner.x/L().width),13.5,5,0,7);ctx.fill();
+  if(won){ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillRect(0,0,VIEW_W,VH);
     ctx.fillStyle='#fff';ctx.font='bold 24px system-ui';ctx.textAlign='center';
-    ctx.fillText('🎉 Saath Jeete! ❤️',W/2,H/2-10);
-    ctx.font='16px system-ui';ctx.fillText('Total hearts: '+totalHearts+' / '+(LEVELS.length*3),W/2,H/2+22);}
+    ctx.fillText('🎉 Saath Jeete! ❤️',VIEW_W/2,VH/2-10);
+    ctx.font='16px system-ui';ctx.fillText('Total hearts: '+totalHearts+' / '+(LEVELS.length*3),VIEW_W/2,VH/2+22);}
 }
 function loop(){physics();draw();requestAnimationFrame(loop);}
 </script></body></html>
