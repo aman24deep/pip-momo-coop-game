@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Pip &amp; Momo — Co-op Adventure</title>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(180deg,#2b1055,#7597de);color:#fff;min-height:100vh}
-.wrap{max-width:520px;margin:0 auto;padding:16px}
+html,body{margin:0;height:100%;overscroll-behavior:none}
+body{font-family:system-ui,sans-serif;background:linear-gradient(180deg,#2b1055,#7597de);color:#fff}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
 h1{text-align:center;margin:8px 0 2px;font-size:28px}
 .sub{text-align:center;opacity:.85;margin:0 0 16px;font-size:14px}
 .card{background:rgba(255,255,255,.12);border-radius:16px;padding:16px;margin-bottom:12px}
@@ -15,20 +16,22 @@ input.name{text-transform:none}
 button{width:100%;padding:14px;border:none;border-radius:12px;font-size:16px;font-weight:700;background:#ff5e8a;color:#fff;margin:6px 0;cursor:pointer}
 button.alt{background:#3ec6e0}
 button:active{transform:scale(.98)}
-#game{display:none}
-canvas{width:100%;border-radius:14px;background:#87ceeb;display:block;touch-action:none}
-.hud{display:flex;justify-content:space-between;font-size:14px;margin:8px 2px}
-.controls{display:flex;justify-content:space-between;margin-top:10px}
-.controls .grp{display:flex;gap:10px}
-.ctl{width:64px;height:64px;border-radius:50%;font-size:24px;background:rgba(255,255,255,.25);padding:0;user-select:none}
+#game{display:none;position:fixed;inset:0;background:#1a0b33}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;top:env(safe-area-inset-top,8px);left:0;right:0;display:flex;justify-content:space-between;padding:8px 14px;font-size:15px;font-weight:700;text-shadow:0 1px 4px rgba(0,0,0,.6);pointer-events:none;z-index:3}
+#status2{position:absolute;top:44px;left:0;right:0;text-align:center;font-size:15px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none;z-index:3;padding:0 12px}
+.controls{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;justify-content:space-between;padding:0 18px;z-index:3}
+.controls .grp{display:flex;gap:14px}
+.ctl{width:68px;height:68px;border-radius:50%;font-size:26px;background:rgba(255,255,255,.28);backdrop-filter:blur(4px);padding:0;user-select:none;-webkit-user-select:none;touch-action:none;margin:0}
 .ctl.on{background:#ff5e8a}
+#fsBtn{position:absolute;top:76px;right:12px;width:auto;padding:8px 12px;font-size:13px;background:rgba(255,255,255,.28);z-index:4;margin:0}
 #status{text-align:center;font-size:14px;min-height:20px;margin:6px 0}
 .code{font-size:34px;letter-spacing:8px;text-align:center;font-weight:800}
 small{opacity:.8}
-</style></head><body><div class="wrap">
+</style></head><body>
+<div class="wrap" id="menuWrap">
 <h1>🧸 Pip &amp; Momo</h1>
-<p class="sub">Do gudde, ek adventure — saath khelo, saath jeeto!</p>
-
+<p class="sub">Do gudde, ek adventure — 5 levels, saath khelo, saath jeeto!</p>
 <div id="lobby">
   <div class="card">
     <label>Tumhara naam</label>
@@ -43,63 +46,98 @@ small{opacity:.8}
   </div>
   <div id="status"></div>
 </div>
-
 <div id="waiting" style="display:none">
   <div class="card"><p style="text-align:center;margin:0">Partner ko ye code bhejo:</p>
   <div class="code" id="roomCode"></div>
   <p style="text-align:center"><small>Partner ke join karte hi game shuru ho jayega…</small></p></div>
 </div>
+</div>
 
 <div id="game">
-  <div class="hud"><span id="hudMe"></span><span id="hudHearts">❤️ 0/3</span><span id="hudPartner"></span></div>
-  <canvas id="cv" width="480" height="300"></canvas>
-  <div id="status2" style="text-align:center;font-size:14px;min-height:20px;margin:6px 0"></div>
+  <canvas id="cv"></canvas>
+  <div class="hud"><span id="hudMe"></span><span id="hudLevel"></span><span id="hudHearts"></span><span id="hudPartner"></span></div>
+  <div id="status2"></div>
+  <button id="fsBtn">⛶ Fullscreen</button>
   <div class="controls">
     <div class="grp"><button class="ctl" id="btnL">◀</button><button class="ctl" id="btnR">▶</button></div>
     <div class="grp"><button class="ctl" id="btnJ">⬆</button></div>
   </div>
-  <p style="text-align:center"><small>Keyboard: ← → chalo, ↑ / Space koodo. Dono plate par khade ho toh darwaza khulega. Dono dil wale arch tak pahuncho!</small></p>
-</div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
-const W=480,H=300,GRAV=0.55;
+const W=480,H=300,GRAV=0.55,PW=24,PH=30;
+const LEVELS=[
+ {name:'Level 1 · Bookshelf',sky:['#aee3ff','#ffe3ee'],ground:'#6abe30',
+  platforms:[{x:0,y:272,w:480,h:28},{x:110,y:205,w:110,h:12},{x:235,y:150,w:90,h:12},{x:350,y:205,w:110,h:12}],
+  plates:[{x:130,y:264,w:44},{x:330,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
+  hearts:[{x:165,y:180},{x:280,y:125},{x:405,y:180}],spawn:{pip:40,momo:90}},
+ {name:'Level 2 · Teacup Ferry',sky:['#ffd9a0','#fff3d6'],ground:'#c98a4b',
+  platforms:[{x:0,y:272,w:150,h:28},{x:330,y:272,w:150,h:28},{x:165,y:225,w:70,h:12},{x:245,y:180,w:70,h:12},{x:165,y:135,w:70,h:12}],
+  plates:[{x:30,y:264,w:44},{x:400,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
+  hearts:[{x:200,y:200},{x:280,y:155},{x:200,y:110}],spawn:{pip:20,momo:70}},
+ {name:'Level 3 · Garden Lights',sky:['#b8f1cc','#eaffea'],ground:'#3f9e4d',
+  platforms:[{x:0,y:272,w:480,h:28},{x:60,y:210,w:80,h:12},{x:180,y:160,w:80,h:12},{x:300,y:210,w:80,h:12},{x:390,y:150,w:70,h:12}],
+  plates:[{x:80,y:264,w:44},{x:220,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
+  hearts:[{x:100,y:185},{x:220,y:135},{x:425,y:125}],spawn:{pip:20,momo:330}},
+ {name:'Level 4 · Clock Tower',sky:['#c9c3ff','#f0eaff'],ground:'#7a6fd0',
+  platforms:[{x:0,y:272,w:480,h:28},{x:40,y:215,w:70,h:12},{x:140,y:165,w:70,h:12},{x:240,y:215,w:70,h:12},{x:340,y:165,w:70,h:12},{x:415,y:215,w:60,h:12}],
+  plates:[{x:55,y:264,w:44},{x:355,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
+  hearts:[{x:175,y:140},{x:275,y:190},{x:375,y:140}],spawn:{pip:150,momo:250}},
+ {name:'Level 5 · Dil Ka Darwaza',sky:['#ffb3c8','#ffe9f0'],ground:'#e05a8a',
+  platforms:[{x:0,y:272,w:480,h:28},{x:90,y:205,w:90,h:12},{x:205,y:150,w:90,h:12},{x:320,y:205,w:90,h:12}],
+  plates:[{x:110,y:264,w:44},{x:340,y:264,w:44}],door:{x:452,y:196,w:16,h:76},arch:{x:462},
+  hearts:[{x:135,y:180},{x:250,y:125},{x:365,y:180}],spawn:{pip:30,momo:80}}
+];
 let client=null,room=null,role=null,myName='',partnerName='Partner';
-let me={x:40,y:240,vx:0,vy:0,ground:false,face:1};
-let partner={x:90,y:240,face:1,seen:0};
-let hearts=[{x:150,y:150,taken:false},{x:265,y:95,taken:false},{x:400,y:150,taken:false}];
-let doorOpen=false,won=false,keys={};
-const platforms=[{x:0,y:272,w:480,h:28},{x:110,y:205,w:110,h:12},{x:235,y:150,w:90,h:12},{x:350,y:205,w:110,h:12}];
-const plates=[{x:130,y:264,w:44},{x:330,y:264,w:44}];
-const door={x:452,y:196,w:16,h:76};
-const arch={x:462,y:232};
+let level=0,doorOpen=false,won=false,transitioning=false,totalHearts=0;
+let hearts=[];
+let me={x:40,y:230,vx:0,vy:0,ground:false,face:1};
+let partner={x:90,y:230,face:1,seen:0};
+let keys={};
+function L(){return LEVELS[level];}
 function setStatus(t){$('status').textContent=t;$('status2').textContent=t;}
 function topic(){return 'pipmomo/'+room;}
-function pub(obj){if(client&&client.connected)client.publish(topic(),JSON.stringify(obj));}
+function pub(o){if(client&&client.connected)client.publish(topic(),JSON.stringify(o));}
 function connect(cb){
   setStatus('Connect ho raha hai…');
-  client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{connectTimeout:8000});
-  client.on('connect',()=>{client.subscribe(topic(),()=>cb&&cb());});
+  client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{connectTimeout:8000,reconnectPeriod:2000});
+  client.on('connect',()=>client.subscribe(topic(),()=>cb&&cb()));
   client.on('message',(t,m)=>{try{onMsg(JSON.parse(m.toString()));}catch(e){}});
   client.on('error',()=>setStatus('Connection fail — net check karke phir try karo.'));
 }
 function onMsg(m){
   if(m.from===role)return;
-  if(m.type==='join'&&role==='pip'){partnerName=m.name;pub({type:'welcome',from:role,name:myName});startGame();}
-  else if(m.type==='welcome'&&role==='momo'){partnerName=m.name;startGame();}
-  else if(m.type==='pos'){partner.x=m.x;partner.y=m.y;partner.face=m.face;partner.seen=Date.now();}
-  else if(m.type==='heart'){hearts[m.i].taken=true;updHearts();}
-  else if(m.type==='win'&&!won){won=true;setStatus('🎉 Tum dono jeet gaye! Dil mil gaye ❤️');}
+  if(m.type==='join'&&role==='pip'){partnerName=m.name;pub({type:'welcome',from:role,name:myName,level});startGame();}
+  else if(m.type==='welcome'&&role==='momo'){partnerName=m.name;level=m.level||0;startGame();}
+  else if(m.type==='pos'&&m.level===level){partner.x=m.x;partner.y=m.y;partner.face=m.face;partner.seen=Date.now();}
+  else if(m.type==='heart'&&m.level===level&&hearts[m.i]&&!hearts[m.i].taken){hearts[m.i].taken=true;totalHearts++;updHud();}
+  else if(m.type==='level'){gotoLevel(m.level,false);}
+  else if(m.type==='win'&&!won){won=true;setStatus('🎉 Tum dono saare levels jeet gaye! ❤️');}
+}
+function loadLevel(){
+  doorOpen=false;transitioning=false;
+  hearts=L().hearts.map(h=>({x:h.x,y:h.y,taken:false}));
+  me.x=L().spawn[role];me.y=230;me.vx=0;me.vy=0;
+  partner.x=L().spawn[role==='pip'?'momo':'pip'];partner.y=230;partner.seen=Date.now();
+  updHud();setStatus(L().name+' — dono plates dabao, darwaza khulega!');
+}
+function gotoLevel(n,announce){
+  if(n>=LEVELS.length){if(!won){won=true;pub({type:'win',from:role});setStatus('🎉 Tum dono saare levels jeet gaye! ❤️');}return;}
+  level=n;loadLevel();
+  if(announce)pub({type:'level',from:role,level:n});
+}
+function updHud(){
+  $('hudLevel').textContent='Level '+(level+1)+'/'+LEVELS.length;
+  $('hudHearts').textContent='❤️ '+totalHearts;
 }
 function startGame(){
-  $('lobby').style.display='none';$('waiting').style.display='none';$('game').style.display='block';
+  $('menuWrap').style.display='none';$('game').style.display='block';
   $('hudMe').textContent=(role==='pip'?'🧸 ':'🎀 ')+myName;
   $('hudPartner').textContent=partnerName+(role==='pip'?' 🎀':' 🧸');
-  setStatus('Partner jud gaya! Saath me aage badho 💕');
+  resize();loadLevel();
   requestAnimationFrame(loop);
-  setInterval(()=>pub({type:'pos',from:role,x:Math.round(me.x),y:Math.round(me.y),face:me.face}),100);
+  setInterval(()=>pub({type:'pos',from:role,level,x:Math.round(me.x),y:Math.round(me.y),face:me.face}),80);
 }
-function updHearts(){$('hudHearts').textContent='❤️ '+hearts.filter(h=>h.taken).length+'/3';}
 $('createBtn').onclick=()=>{
   myName=$('name').value.trim()||'Pip';role='pip';
   room=Math.random().toString(36).slice(2,6).toUpperCase();
@@ -109,58 +147,98 @@ $('joinBtn').onclick=()=>{
   myName=$('name').value.trim()||'Momo';role='momo';
   room=$('joinCode').value.trim().toUpperCase();
   if(room.length!==4){setStatus('4-letter code daalo.');return;}
-  me.x=90;partner.x=40;
   connect(()=>{pub({type:'join',from:role,name:myName});setStatus('Room me ghus rahe ho…');});
+};
+$('fsBtn').onclick=()=>{
+  const el=$('game');
+  if(document.fullscreenElement)document.exitFullscreen();
+  else if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});
 };
 function bindBtn(id,key){const b=$(id);
   const on=e=>{e.preventDefault();keys[key]=true;b.classList.add('on');};
   const off=e=>{e.preventDefault();keys[key]=false;b.classList.remove('on');};
-  b.addEventListener('touchstart',on,{passive:false});b.addEventListener('touchend',off);
+  b.addEventListener('touchstart',on,{passive:false});b.addEventListener('touchend',off);b.addEventListener('touchcancel',off);
   b.addEventListener('mousedown',on);b.addEventListener('mouseup',off);b.addEventListener('mouseleave',off);}
 bindBtn('btnL','l');bindBtn('btnR','r');bindBtn('btnJ','j');
 addEventListener('keydown',e=>{if(e.key==='ArrowLeft')keys.l=true;if(e.key==='ArrowRight')keys.r=true;if(e.key==='ArrowUp'||e.key===' ')keys.j=true;});
 addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=false;if(e.key==='ArrowRight')keys.r=false;if(e.key==='ArrowUp'||e.key===' ')keys.j=false;});
-function onPlate(p,pl){return p.x+16>pl.x&&p.x<pl.x+pl.w&&Math.abs((p.y+30)-272)<6;}
+let scale=1,offX=0,offY=0;
+function resize(){
+  const cv=$('cv'),dpr=Math.min(devicePixelRatio||1,2);
+  cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;
+  scale=Math.min(cv.width/W,cv.height/H);
+  offX=(cv.width-W*scale)/2;offY=(cv.height-H*scale)/2;
+}
+addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,200));
+function onPlate(p,pl){return p.x+PW-4>pl.x&&p.x+4<pl.x+pl.w&&Math.abs((p.y+PH)-272)<8;}
 function physics(){
+  if(won||transitioning)return;
   const sp=2.6;
   me.vx=(keys.r?sp:0)-(keys.l?sp:0);
   if(me.vx)me.face=me.vx>0?1:-1;
   if(keys.j&&me.ground){me.vy=-10.5;me.ground=false;}
-  me.vy+=GRAV;me.x+=me.vx;me.y+=me.vy;me.ground=false;
-  for(const p of platforms){
-    if(me.x+22>p.x&&me.x+2<p.x+p.w&&me.y+30>=p.y&&me.y+30<=p.y+p.h+14&&me.vy>=0){me.y=p.y-30;me.vy=0;me.ground=true;}
+  me.vy=Math.min(me.vy+GRAV,14);
+  me.x+=me.vx;me.y+=me.vy;me.ground=false;
+  for(const p of L().platforms){
+    if(me.x+PW-2>p.x&&me.x+2<p.x+p.w&&me.y+PH>=p.y&&me.y+PH<=p.y+p.h+16&&me.vy>=0){me.y=p.y-PH;me.vy=0;me.ground=true;}
   }
-  if(!doorOpen&&me.x+24>door.x&&me.y+30>door.y)me.x=door.x-24;
-  me.x=Math.max(0,Math.min(W-24,me.x));
-  if(me.y>H){me.x=role==='pip'?40:90;me.y=200;me.vy=0;}
-  const p1=plates.some(pl=>onPlate(me,pl)),p2=plates.some(pl=>onPlate(partner,pl));
-  const bothPlates=plates.every(pl=>onPlate(me,pl)||onPlate(partner,pl));
-  if(bothPlates&&!doorOpen){doorOpen=true;setStatus('🚪 Darwaza khul gaya! Dono arch tak jao!');}
-  hearts.forEach((h,i)=>{if(!h.taken&&Math.abs(me.x+12-h.x)<24&&Math.abs(me.y+15-h.y)<30){h.taken=true;updHearts();pub({type:'heart',from:role,i});}});
-  if(doorOpen&&!won&&me.x>arch.x-24&&partner.x>arch.x-40){won=true;pub({type:'win',from:role});setStatus('🎉 Tum dono jeet gaye! Dil mil gaye ❤️');}
+  const door=L().door;
+  if(!doorOpen&&me.x+PW>door.x&&me.x<door.x+door.w&&me.y+PH>door.y)me.x=door.x-PW;
+  me.x=Math.max(0,Math.min(W-PW,me.x));
+  if(me.y>H+40){me.x=L().spawn[role];me.y=200;me.vy=0;}
+  if(!doorOpen&&L().plates.every(pl=>onPlate(me,pl)||onPlate(partner,pl))){
+    doorOpen=true;setStatus('🚪 Darwaza khul gaya! Dono dil wale arch tak jao!');
+  }
+  hearts.forEach((h,i)=>{
+    if(!h.taken&&Math.abs(me.x+12-h.x)<24&&Math.abs(me.y+15-h.y)<30){
+      h.taken=true;totalHearts++;updHud();pub({type:'heart',from:role,level,i});
+    }
+  });
+  if(doorOpen&&me.x>L().arch.x-30&&partner.x>L().arch.x-44&&Date.now()-partner.seen<3000){
+    transitioning=true;
+    setStatus(level+1<LEVELS.length?'✨ Level complete! Agla level…':'✨ Aakhri level complete!');
+    setTimeout(()=>{if(role==='pip')gotoLevel(level+1,true);else transitioning=false;},900);
+  }
 }
 function drawChar(ctx,p,color,bow,name){
-  ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(p.x,p.y,24,30,9);ctx.fill();
+  ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(p.x,p.y,PW,PH,9);ctx.fill();
   ctx.fillStyle='#ffe0bd';ctx.beginPath();ctx.arc(p.x+12,p.y+9,8,0,7);ctx.fill();
   ctx.fillStyle='#222';ctx.beginPath();ctx.arc(p.x+12+p.face*3,p.y+9,1.6,0,7);ctx.fill();
   if(bow){ctx.fillStyle='#ff5e8a';ctx.beginPath();ctx.arc(p.x+6,p.y,4,0,7);ctx.arc(p.x+18,p.y,4,0,7);ctx.fill();}
-  ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.fillText(name,p.x+12,p.y-6);
+  ctx.fillStyle='#fff';ctx.font='bold 10px system-ui';ctx.textAlign='center';
+  ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=3;ctx.fillText(name,p.x+12,p.y-6);ctx.shadowBlur=0;
 }
 function draw(){
-  const ctx=$('cv').getContext('2d');
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#aee3ff');g.addColorStop(1,'#ffe3ee');
+  const cv=$('cv'),ctx=cv.getContext('2d');
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle='#1a0b33';ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.setTransform(scale,0,0,scale,offX,offY);
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,L().sky[0]);g.addColorStop(1,L().sky[1]);
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#fff';[[60,40],[200,28],[380,46]].forEach(c=>{ctx.beginPath();ctx.arc(c[0],c[1],16,0,7);ctx.arc(c[0]+18,c[1]+3,12,0,7);ctx.fill();});
-  ctx.fillStyle='#8b5e3c';platforms.forEach(p=>{ctx.beginPath();ctx.roundRect(p.x,p.y,p.w,p.h,5);ctx.fill();});
-  ctx.fillStyle='#6abe30';ctx.fillRect(0,272,W,6);
-  plates.forEach(pl=>{const active=onPlate(me,pl)||onPlate(partner,pl);ctx.fillStyle=active?'#ffd93d':'#c0c0c0';ctx.beginPath();ctx.roundRect(pl.x,pl.y,pl.w,8,4);ctx.fill();});
-  if(!doorOpen){ctx.fillStyle='#7a4a21';ctx.fillRect(door.x,door.y,door.w,door.h);ctx.fillStyle='#ffd93d';ctx.beginPath();ctx.arc(door.x+4,door.y+38,3,0,7);ctx.fill();}
-  ctx.strokeStyle='#ff5e8a';ctx.lineWidth=5;ctx.beginPath();ctx.arc(arch.x,262,20,Math.PI,0);ctx.stroke();
-  ctx.font='18px serif';ctx.textAlign='center';ctx.fillText('💗',arch.x,238);
+  ctx.fillStyle='rgba(255,255,255,.9)';
+  [[60,40],[200,28],[380,46]].forEach(c=>{ctx.beginPath();ctx.arc(c[0],c[1],16,0,7);ctx.arc(c[0]+18,c[1]+3,12,0,7);ctx.fill();});
+  ctx.fillStyle='#8b5e3c';
+  L().platforms.forEach(p=>{ctx.beginPath();ctx.roundRect(p.x,p.y,p.w,p.h,5);ctx.fill();});
+  ctx.fillStyle=L().ground;
+  L().platforms.forEach(p=>{if(p.y===272)ctx.fillRect(p.x,p.y,p.w,6);});
+  L().plates.forEach(pl=>{
+    const active=onPlate(me,pl)||onPlate(partner,pl);
+    ctx.fillStyle=active?'#ffd93d':'#c0c0c0';
+    ctx.beginPath();ctx.roundRect(pl.x,pl.y,pl.w,8,4);ctx.fill();
+    ctx.font='12px serif';ctx.textAlign='center';ctx.fillText(active?'⭐':'⬜',pl.x+pl.w/2,pl.y-4);
+  });
+  const door=L().door;
+  if(!doorOpen){ctx.fillStyle='#7a4a21';ctx.fillRect(door.x,door.y,door.w,door.h);
+    ctx.fillStyle='#ffd93d';ctx.beginPath();ctx.arc(door.x+4,door.y+38,3,0,7);ctx.fill();}
+  ctx.strokeStyle='#ff5e8a';ctx.lineWidth=5;ctx.beginPath();ctx.arc(L().arch.x,262,20,Math.PI,0);ctx.stroke();
+  ctx.font='18px serif';ctx.textAlign='center';ctx.fillText('💗',L().arch.x,238);
   hearts.forEach(h=>{if(!h.taken)ctx.fillText('❤️',h.x,h.y);});
   drawChar(ctx,partner,role==='pip'?'#ff8fab':'#4dabf7',role==='pip',partnerName);
   drawChar(ctx,me,role==='pip'?'#4dabf7':'#ff8fab',role==='momo',myName);
-  if(won){ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 26px system-ui';ctx.fillText('🎉 Saath Jeete! ❤️',W/2,H/2);}
+  if(won){ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#fff';ctx.font='bold 24px system-ui';ctx.textAlign='center';
+    ctx.fillText('🎉 Saath Jeete! ❤️',W/2,H/2-10);
+    ctx.font='16px system-ui';ctx.fillText('Total hearts: '+totalHearts+' / '+(LEVELS.length*3),W/2,H/2+22);}
 }
 function loop(){physics();draw();requestAnimationFrame(loop);}
 </script></body></html>
